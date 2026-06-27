@@ -46,6 +46,7 @@ if (BUILD_TESTS)
         tests/test_constraints.cpp
         tests/test_collision.cpp
         tests/test_math.cpp
+        tests/test_stacking.cpp
     )
     target_link_libraries(physics_tests PRIVATE physics Catch2::Catch2WithMain)
     add_test(NAME physics_tests COMMAND physics_tests)

@@ -4,16 +4,21 @@ A small C++20 2D physics engine focused on rigid body simulation, collision dete
 
 ## Features
 
-- Dynamic and static rigid bodies
-- Circle and box shapes
+- Dynamic, static, and kinematic rigid bodies
+- Circle and box shapes with automatic mass/inertia
 - AABB generation and broadphase collision pairing
 - BVH-based broadphase acceleration
-- Narrowphase collision detection with contact manifolds
-- Continuous collision detection support
-- Contact resolution and constraint solving
+- Narrowphase collision detection with two-point box manifolds
+  (reference/incident face clipping) for stable stacking
+- Sequential-impulse contact solver with impulse warm starting and
+  proximity-based contact matching
+- Friction and threshold-gated restitution (no resting jitter)
+- Baumgarte stabilisation applied at contact points so both linear and
+  rotational penetration are corrected
+- Continuous collision detection (conservative swept-AABB time of impact)
 - Distance and fixed joints
-- Catch2 unit tests
-- Optional SDL2/OpenGL demo application
+- Catch2 unit tests (math, collision, constraints, CCD, stacking stability)
+- SDL2/OpenGL interactive demo application
 
 ## Project Layout
 
@@ -78,10 +83,37 @@ The tests cover math utilities, collision behavior, constraints, and continuous 
 
 ## Demo
 
-The demo is an SDL2/OpenGL visualization of the simulation. It shows rigid bodies, contacts, and optional debug rendering for broadphase and collision data.
+The demo is an SDL2/OpenGL visualization that showcases the engine in a single
+scene: a stable box pyramid and tower, dropping circles, friction ramps, a
+distance-joint pendulum, a multi-link hanging chain, and a high-speed CCD
+bullet. Filled, colour-coded shapes are drawn with contact points and normals,
+and a HUD reports live statistics.
 
 ```powershell
 .\build\Release\physics_demo.exe
+```
+
+### Controls
+
+| Input | Action |
+| --- | --- |
+| Left click | Spawn a box at the cursor |
+| Right click | Spawn a circle at the cursor |
+| `B` | Fire a CCD bullet across the scene |
+| `R` | Reset the scene |
+| `Space` | Pause / resume |
+| `S` | Toggle left-click spawn shape (box/circle) |
+| `1` / `2` | Toggle AABB / BVH debug rendering |
+| `3` / `4` | Toggle contact points / filled shapes |
+| `Esc` | Quit |
+
+### Headless screenshot
+
+The demo can render a deterministic frame to a 24-bit BMP and exit, which is
+useful for CI or documentation:
+
+```powershell
+.\build\Release\physics_demo.exe --screenshot frame.bmp --frames 90 [--aabb] [--bvh]
 ```
 
 If `physics_demo` is not generated, SDL2 was not found during CMake configure. Install SDL2 and re-run CMake with the correct toolchain or package path.

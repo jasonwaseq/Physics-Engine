@@ -86,18 +86,26 @@ void ApplyForces(BodyStorage& bodies, const StepConfig& config) {
 void IntegratePositions(BodyStorage& bodies, float dt) {
     const size_t count = bodies.Size();
     for (size_t i = 0; i < count; ++i) {
-        if (!bodies.IsAliveIndex(static_cast<uint32_t>(i))) {
+        uint32_t index = static_cast<uint32_t>(i);
+        if (!bodies.IsAliveIndex(index)) {
             continue;
         }
-        if (bodies.Type(static_cast<uint32_t>(i)) != BodyType::Dynamic) {
+        // Dynamic bodies respond to forces; kinematic bodies move under their
+        // own prescribed velocity. Static bodies never move.
+        if (bodies.Type(index) == BodyType::Static) {
             continue;
         }
-        bodies.Position(static_cast<uint32_t>(i)) += bodies.LinearVelocity(static_cast<uint32_t>(i)) * dt;
-        bodies.Rotation(static_cast<uint32_t>(i)) += bodies.AngularVelocity(static_cast<uint32_t>(i)) * dt;
+        bodies.Position(index) += bodies.LinearVelocity(index) * dt;
+        bodies.Rotation(index) += bodies.AngularVelocity(index) * dt;
     }
 }
 
-using ContactCache = std::unordered_map<uint64_t, ContactPoint>;
+struct CachedContact {
+    ContactPoint points[2]{};
+    int pointCount = 0;
+};
+
+using ContactCache = std::unordered_map<uint64_t, CachedContact>;
 
 uint64_t PairKey(uint32_t a, uint32_t b) {
     uint32_t lo = std::min(a, b);
@@ -121,8 +129,27 @@ void BuildContacts(const BodyStorage& bodies, const std::vector<PotentialPair>& 
         if (ComputeManifold(pair.a, pair.b, bodies, manifold)) {
             auto found = cache.find(PairKey(pair.a, pair.b));
             if (found != cache.end()) {
-                manifold.points[0].normalImpulse = found->second.normalImpulse;
-                manifold.points[0].tangentImpulse = found->second.tangentImpulse;
+                // Warm-start by matching each new contact point to the closest
+                // cached point. Clip-generated points can change order between
+                // steps, so index-based matching would transfer impulses to the
+                // wrong point and inject spurious torque (toppling stacks).
+                const CachedContact& cached = found->second;
+                for (int p = 0; p < manifold.pointCount; ++p) {
+                    float bestDistSq = FLT_MAX;
+                    int bestMatch = -1;
+                    for (int q = 0; q < cached.pointCount; ++q) {
+                        Vec2 d = manifold.points[p].position - cached.points[q].position;
+                        float distSq = LengthSq(d);
+                        if (distSq < bestDistSq) {
+                            bestDistSq = distSq;
+                            bestMatch = q;
+                        }
+                    }
+                    if (bestMatch >= 0) {
+                        manifold.points[p].normalImpulse = cached.points[bestMatch].normalImpulse;
+                        manifold.points[p].tangentImpulse = cached.points[bestMatch].tangentImpulse;
+                    }
+                }
             }
             contacts.push_back(manifold);
         }
@@ -182,7 +209,12 @@ void PhysicsWorld::Step(const StepConfig& config) {
     cache.reserve(m_contacts.size());
     for (const ContactManifold& contact : m_contacts) {
         if (contact.pointCount > 0) {
-            cache.emplace(PairKey(contact.a.index, contact.b.index), contact.points[0]);
+            CachedContact cached{};
+            cached.pointCount = contact.pointCount;
+            for (int p = 0; p < contact.pointCount; ++p) {
+                cached.points[p] = contact.points[p];
+            }
+            cache.emplace(PairKey(contact.a.index, contact.b.index), cached);
         }
     }
 

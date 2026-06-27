@@ -11,8 +11,10 @@ struct StepConfig {
     int positionIterations = 3;
     float ccdThreshold = 12.0f;
     float restitution = 0.1f;
+    float restitutionThreshold = 1.0f;
     float friction = 0.5f;
     float baumgarte = 0.2f;
+    float maxLinearCorrection = 0.2f;
     float penetrationSlop = 0.01f;
 };
 
